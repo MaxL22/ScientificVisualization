@@ -5,6 +5,7 @@ import numpy as np
 from matplotlib.colors import PowerNorm
 from matplotlib.ticker import MaxNLocator
 import matplotlib.gridspec as gridspec
+from scipy.stats import chi2_contingency
 
 TOP_N = 9
 FILE_PATH = 'merged_games_only.csv'
@@ -121,3 +122,52 @@ plt.rcParams['font.family'] = 'Poppins'
 output_file = 'genre_dashboard.png'
 plt.savefig(output_file, dpi=300, bbox_inches='tight')
 print(f"Visualization saved to {output_file}")
+
+print("\n--- Chi-Squared Test for Independence ---")
+print(f"Total observations (N): {len(df_genres)}")
+
+# Initialize p-value matrix
+p_values_matrix = pd.DataFrame(np.nan, index=clean_labels, columns=clean_labels)
+significant_pairs = []
+
+# Loop through unique pairs of genres
+for i in range(len(top_genres_names)):
+    for j in range(i + 1, len(top_genres_names)):
+        genre_a = top_genres_names[i]
+        genre_b = top_genres_names[j]
+        label_a = clean_labels[i]
+        label_b = clean_labels[j]
+
+        # a: Both present
+        both = ((df_genres[genre_a] == 1) & (df_genres[genre_b] == 1)).sum()
+        # b: A present, B absent
+        a_only = ((df_genres[genre_a] == 1) & (df_genres[genre_b] == 0)).sum()
+        # c: A absent, B present
+        b_only = ((df_genres[genre_a] == 0) & (df_genres[genre_b] == 1)).sum()
+        # d: Both absent
+        neither = ((df_genres[genre_a] == 0) & (df_genres[genre_b] == 0)).sum()
+
+        contingency_table = [[both, a_only], [b_only, neither]]
+
+        # Perform Chi-Squared Test
+        chi2, p, dof, expected = chi2_contingency(contingency_table)
+
+        # Store P-value (symmetric)
+        p_values_matrix.iloc[i, j] = p
+        p_values_matrix.iloc[j, i] = p
+
+        if p < 0.05:
+            significant_pairs.append((label_a, label_b, p))
+
+print("\nP-Values Matrix (Values < 0.05 imply dependency):")
+print(p_values_matrix.round(4))
+
+print("\nDependent Genre Pairs (p < 0.05):")
+if significant_pairs:
+    # Sort by p-value (most significant first)
+    significant_pairs.sort(key=lambda x: x[2])
+    for g1, g2, p_val in significant_pairs:
+        print(f"  {g1} & {g2}: p = {p_val:.4e}")
+else:
+    print("  No significant dependencies found.")
+print("-" * 50)
